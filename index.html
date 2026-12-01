@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Rice Supporter</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="page">
+      <div class="panel panel-top">
+        <div class="panel-label">ライブカメラ</div>
+        <div class="date-display" id="today-date" aria-live="polite"></div>
+      </div>
+
+      <div class="panel panel-bottom">
+        <div class="panel-label ai-label">
+          <span class="comment-heading">AIに相談する</span>
+          <div class="chat-log" aria-live="polite">
+            <p class="chat-placeholder">質問を入力して送信してください。</p>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button type="button" class="action-button upload-button" aria-controls="image-upload">
+            画像を添付
+          </button>
+          <input
+            class="image-input"
+            id="image-upload"
+            type="file"
+            accept="image/*"
+            multiple
+            aria-label="添付する画像を選択"
+          />
+          <input
+            class="action-button secondary question-input"
+            type="text"
+            placeholder="質問欄"
+            aria-label="質問欄"
+          />
+          <button type="button" class="action-button primary send-button" id="send-message">送信</button>
+        </div>
+      </div>
+
+      <div class="panel panel-calendar" aria-label="水位の記録カレンダー">
+        <div class="history-header">
+          <button type="button" class="history-nav" id="previous-month" aria-label="前の月">‹</button>
+          <strong id="calendar-month"></strong>
+          <button type="button" class="history-save-button" id="save-history">水位を記録</button>
+          <button type="button" class="history-nav" id="next-month" aria-label="次の月">›</button>
+        </div>
+
+        <div class="calendar-weekdays" aria-hidden="true">
+          <span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span>
+        </div>
+        <div class="calendar-grid" id="calendar-grid"></div>
+
+        <div class="history-detail" id="history-detail" hidden>
+          <div class="history-detail-header">
+            <h2 id="history-date"></h2>
+            <button type="button" class="history-close" id="history-close" aria-label="履歴詳細を閉じる">×</button>
+          </div>
+          <p class="history-value" id="history-value"></p>
+          <div class="history-images" id="history-images"></div>
+        </div>
+      </div>
+
+      <div class="meter-area">
+        <div class="meter-title">注水中</div>
+
+        <section class="weather-card" aria-live="polite">
+          <div class="weather-header">
+            <span class="weather-title">天気予報</span>
+            <span class="weather-location" id="weather-location">位置情報を取得中...</span>
+          </div>
+          <div class="weather-current">
+            <span class="weather-icon" id="weather-icon" aria-hidden="true">☀️</span>
+            <div>
+              <strong id="weather-temperature">--°C</strong>
+              <p id="weather-condition">天気を取得しています</p>
+            </div>
+          </div>
+          <div class="weather-forecast" id="weather-forecast"></div>
+        </section>
+
+        <div class="ruler-wrap">
+          <div class="gauge-track">
+            <div class="water-fill"></div>
+          </div>
+          <div class="gauge-markers"></div>
+        </div>
+      </div>
+    </div>
+
+    <script src="script.js"></script>
+  </body>
+</html>
