@@ -3,24 +3,39 @@ const SETTING_VALUE = 60;
 const CURRENT_VALUE = 52;
 const MINIMUM_VALUE = 46;
 
-const TRACK_HEIGHT = 320;
+const tabList = document.querySelector(".tab-list");
+const tabs = Array.from(tabList.querySelectorAll(".tab-button"));
+const workspace = document.querySelector(".workspace");
+const meterTab = document.querySelector("#meter-tab");
+const meterPanel = document.querySelector("#meter-panel");
+const meterArea = document.querySelector(".meter-area");
+const compactLayout = window.matchMedia("(max-width: 760px)");
+const verticalTabs = window.matchMedia("(min-width: 1100px)");
 const gaugeTrack = document.querySelector(".gauge-track");
 const markers = document.querySelector(".gauge-markers");
+const waterFields = document.querySelector("#water-fields");
 const questionInput = document.querySelector(".question-input");
 const imageInput = document.querySelector(".image-input");
 const uploadButton = document.querySelector(".upload-button");
 const chatLog = document.querySelector(".chat-log");
+const chatStatus = document.querySelector("#chat-status");
 const saveHistoryButton = document.querySelector("#save-history");
+const historyStatus = document.querySelector("#history-status");
 const sendMessageButton = document.querySelector("#send-message");
 const calendarGrid = document.querySelector("#calendar-grid");
 const calendarMonth = document.querySelector("#calendar-month");
 const previousMonthButton = document.querySelector("#previous-month");
 const nextMonthButton = document.querySelector("#next-month");
+const goToTodayButton = document.querySelector("#go-to-today");
 const historyDetail = document.querySelector("#history-detail");
 const historyDate = document.querySelector("#history-date");
 const historyValue = document.querySelector("#history-value");
 const historyImages = document.querySelector("#history-images");
 const historyCloseButton = document.querySelector("#history-close");
+const waterHistoryPeriod = document.querySelector("#water-history-period");
+const waterHistoryYears = document.querySelector("#water-history-years");
+const waterHistoryStatus = document.querySelector("#water-history-status");
+const waterHistoryChart = document.querySelector("#water-history-chart");
 const weatherLocation = document.querySelector("#weather-location");
 const weatherIcon = document.querySelector("#weather-icon");
 const weatherTemperature = document.querySelector("#weather-temperature");
@@ -65,11 +80,93 @@ const WEATHER_CODES = {
 	99: { label: "雷雨", icon: "⛈️" },
 };
 let calendarDate = new Date();
+let mainTab = tabs[0];
+let waterHistory;
+let selectedDateKey;
 
-function valueToPosition(value) {
-	const ratio = Math.max(0, Math.min(value / MAX_VALUE, 1));
-	return (1 - ratio) * TRACK_HEIGHT;
+function selectTab(activeTab) {
+	if (activeTab !== meterTab) {
+		mainTab = activeTab;
+	}
+
+	tabs.forEach((tab) => {
+		const isActive = tab === activeTab;
+		tab.setAttribute("aria-selected", String(isActive));
+		tab.tabIndex = isActive ? 0 : -1;
+		document.getElementById(tab.getAttribute("aria-controls")).hidden = !isActive;
+	});
+
+	if (activeTab.id === "calendar-tab") {
+		const history = readHistory();
+		renderWaterHistoryYears(history);
+		updateWaterHistory(history);
+	}
 }
+
+function updateMeterLayout({ matches }) {
+	const focusedElement = document.activeElement;
+	const meterHadFocus = meterArea.contains(focusedElement);
+
+	if (matches) {
+		meterTab.hidden = false;
+		if (meterHadFocus) {
+			selectTab(meterTab);
+		}
+		meterPanel.append(meterArea);
+	} else {
+		workspace.append(meterArea);
+		selectTab(mainTab);
+		meterTab.hidden = true;
+		if (focusedElement === meterTab) {
+			mainTab.focus();
+		}
+	}
+
+	if (meterHadFocus) {
+		focusedElement.focus();
+	}
+}
+
+compactLayout.addEventListener("change", updateMeterLayout);
+updateMeterLayout(compactLayout);
+
+function updateTabOrientation({ matches }) {
+	tabList.setAttribute("aria-orientation", matches ? "vertical" : "horizontal");
+}
+
+verticalTabs.addEventListener("change", updateTabOrientation);
+updateTabOrientation(verticalTabs);
+
+tabs.forEach((tab) => {
+	tab.addEventListener("click", () => selectTab(tab));
+	tab.addEventListener("keydown", (event) => {
+		const visibleTabs = tabs.filter((item) => !item.hidden);
+		const index = visibleTabs.indexOf(tab);
+		const previousKey = verticalTabs.matches ? "ArrowUp" : "ArrowLeft";
+		const nextKey = verticalTabs.matches ? "ArrowDown" : "ArrowRight";
+		let nextIndex;
+		switch (event.key) {
+			case previousKey:
+				nextIndex = (index + visibleTabs.length - 1) % visibleTabs.length;
+				break;
+			case nextKey:
+				nextIndex = (index + 1) % visibleTabs.length;
+				break;
+			case "Home":
+				nextIndex = 0;
+				break;
+			case "End":
+				nextIndex = visibleTabs.length - 1;
+				break;
+			default:
+				return;
+		}
+
+		event.preventDefault();
+		selectTab(visibleTabs[nextIndex]);
+		visibleTabs[nextIndex].focus();
+	});
+});
 
 function updateWaterLevel() {
 	const waterRatio = Math.max(0, Math.min(values.current / MAX_VALUE, 1));
@@ -79,41 +176,47 @@ function updateWaterLevel() {
 	);
 }
 
-function createMarker(className, key) {
+function createMarker(key, label) {
 	const marker = document.createElement("div");
-	marker.className = `measurement-block ${className}`;
-	marker.dataset.key = key;
-	marker.style.top = `${valueToPosition(values[key])}px`;
+	marker.className = `measurement-block ${key}-marker`;
+	marker.title = label;
+
+	const field = document.createElement("label");
+	field.className = "water-field";
+	const name = document.createElement("span");
+	name.textContent = label;
+	const unit = document.createElement("span");
+	unit.textContent = "mm";
 
 	const input = document.createElement("input");
 	input.className = "marker-input";
 	input.type = "number";
+	input.inputMode = "decimal";
+	input.step = "any";
 	input.min = "0";
 	input.max = String(MAX_VALUE);
 	input.value = values[key];
-	input.setAttribute("aria-label", `${key} value in millimeters`);
-	marker.appendChild(input);
+	field.append(name, input, unit);
+	waterFields.appendChild(field);
+
+	const updateMarker = (value) => {
+		values[key] = Math.max(0, Math.min(value, MAX_VALUE));
+		marker.style.top = `${(1 - values[key] / MAX_VALUE) * 100}%`;
+		updateWaterLevel();
+	};
+	updateMarker(values[key]);
 
 	marker.addEventListener("pointerdown", (event) => {
 		const trackRect = gaugeTrack.getBoundingClientRect();
 		const markerRect = marker.getBoundingClientRect();
-		const grabOffset = event.clientY - markerRect.top - markerRect.height / 2;
-
+		const startY = markerRect.top + markerRect.height / 2;
+		const grabOffset = event.clientY - startY;
 		marker.setPointerCapture(event.pointerId);
 
 		const moveMarker = (moveEvent) => {
-			if (!marker.hasPointerCapture(moveEvent.pointerId)) {
-				return;
-			}
-
-			const position = Math.max(
-				0,
-				Math.min(moveEvent.clientY - grabOffset - trackRect.top, TRACK_HEIGHT),
-			);
-			values[key] = Math.round((1 - position / TRACK_HEIGHT) * MAX_VALUE);
+			const position = (moveEvent.clientY - grabOffset - trackRect.top) / trackRect.height;
+			updateMarker(Math.round((1 - position) * MAX_VALUE));
 			input.value = values[key];
-			marker.style.top = `${valueToPosition(values[key])}px`;
-			updateWaterLevel();
 		};
 
 		marker.addEventListener("pointermove", moveMarker);
@@ -124,25 +227,13 @@ function createMarker(className, key) {
 		);
 	});
 
-	marker.addEventListener("click", () => {
-		markers.querySelectorAll(".measurement-block.selected").forEach((item) => {
-			item.classList.remove("selected");
-		});
-		marker.classList.add("selected");
-		input.focus();
-		input.select();
-	});
-
 	input.addEventListener("input", () => {
-		const nextValue = Number(input.value);
-		if (!Number.isFinite(nextValue)) {
-			return;
+		if (Number.isFinite(input.valueAsNumber)) {
+			updateMarker(input.valueAsNumber);
 		}
-
-		values[key] = Math.max(0, Math.min(nextValue, MAX_VALUE));
+	});
+	input.addEventListener("blur", () => {
 		input.value = values[key];
-		marker.style.top = `${valueToPosition(values[key])}px`;
-		updateWaterLevel();
 	});
 
 	markers.appendChild(marker);
@@ -155,13 +246,12 @@ function renderGauge() {
 
 	const maximumMarker = document.createElement("div");
 	maximumMarker.className = "maximum-marker";
-	maximumMarker.innerHTML = `<span>${MAX_VALUE}mm</span>`;
+	maximumMarker.textContent = `${MAX_VALUE} mm`;
 	markers.appendChild(maximumMarker);
 
-	createMarker("setting-marker", "setting");
-	createMarker("current-marker", "current");
-	createMarker("minimum-marker", "minimum");
-	updateWaterLevel();
+	createMarker("current", "今の水位");
+	createMarker("setting", "目標水位");
+	createMarker("minimum", "最低水位");
 }
 
 function getWeatherLabel(code) {
@@ -184,8 +274,9 @@ function renderWeatherForecast(data, locationName) {
 		const weather = getWeatherLabel(data.daily.weather_code[day]);
 		item.innerHTML = `
 			<strong>${day === 0 ? "今日" : date.toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" })}</strong>
-			<span>${weather.icon}</span>
-			<small>${Math.round(data.daily.temperature_2m_min[day])}°C / ${Math.round(data.daily.temperature_2m_max[day])}°C</small>
+			<span aria-hidden="true">${weather.icon}</span>
+			<span class="weather-day-label">${weather.label}</span>
+			<small>${Math.round(data.daily.temperature_2m_min[day])}°〜${Math.round(data.daily.temperature_2m_max[day])}°C</small>
 		`;
 		weatherForecast.appendChild(item);
 	}
@@ -248,7 +339,9 @@ function renderTodayDate() {
 	}
 
 	const today = new Date();
-	dateElement.textContent = `${today.getFullYear()}/${String(today.getMonth() + 1).padStart(2, "0")}/${String(today.getDate()).padStart(2, "0")}`;
+	dateElement.textContent = today.toLocaleDateString("ja-JP", {
+		month: "long", day: "numeric", weekday: "short",
+	});
 }
 
 renderGauge();
@@ -279,17 +372,137 @@ function writeHistory(history) {
 	localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
 }
 
-function loadHistoryDetail(dateKey) {
-	const entry = readHistory()[dateKey];
-	if (!entry) {
-		historyDetail.hidden = true;
+function renderWaterHistoryYears(history) {
+	const currentYear = new Date().getFullYear();
+	const years = new Set();
+	for (const [key, entry] of Object.entries(history ?? {})) {
+		const year = Number(key.slice(0, 4));
+		if (year < currentYear && /^\d{4}-\d{2}-\d{2}$/.test(key) &&
+			Number.isFinite(Date.parse(key)) && Number.isFinite(entry?.current)) {
+			years.add(year);
+		}
+	}
+
+	const selectedPeriod = waterHistoryPeriod.value;
+	const options = [...years].sort((a, b) => b - a)
+		.map((year) => new Option(`${year}年`, `year-${year}`));
+	waterHistoryYears.replaceChildren(...options);
+	waterHistoryYears.hidden = options.length === 0;
+	waterHistoryPeriod.value = selectedPeriod;
+	if (!waterHistoryPeriod.value) {
+		waterHistoryPeriod.selectedIndex = 0;
+	}
+}
+
+function updateWaterHistory(history = readHistory()) {
+	const today = new Date();
+	const period = waterHistoryPeriod.value;
+	let start;
+	let end = today;
+	if (period.startsWith("year-")) {
+		const year = Number(period.slice(5));
+		start = new Date(year, 0, 1);
+		end = new Date(year, 11, 31);
+	} else {
+		start = new Date(today.getFullYear(), today.getMonth() - Number(period), 1);
+		const lastDayOfStartMonth = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
+		start.setDate(Math.min(today.getDate(), lastDayOfStartMonth));
+	}
+
+	const startKey = formatDateKey(start);
+	const endKey = formatDateKey(end);
+	const points = Object.keys(history ?? {})
+		.filter((key) => key >= startKey && key <= endKey && Number.isFinite(history[key]?.current) &&
+			Number.isFinite(Date.parse(key)))
+		.sort()
+		.map((key) => ({ date: Date.parse(key), value: history[key].current }));
+	waterHistory = { start: Date.parse(startKey), end: Date.parse(endKey), points };
+
+	const range = `${formatDateLabel(start)}〜${formatDateLabel(end)}`;
+	const latest = points.at(-1);
+	waterHistoryStatus.textContent = latest
+		? `${range} · ${points.length}件 · 最新 ${latest.value} mm`
+		: `${range} · この期間の水位記録はありません。`;
+	waterHistoryChart.hidden = !latest;
+	drawWaterHistory();
+}
+
+function drawWaterHistory() {
+	const { width, height } = waterHistoryChart.getBoundingClientRect();
+	if (!width || !height) {
 		return;
 	}
 
+	const { start, end, points } = waterHistory;
+	const context = waterHistoryChart.getContext("2d");
+	const colors = getComputedStyle(waterHistoryChart);
+	const accent = colors.getPropertyValue("--accent").trim();
+	const pixelRatio = window.devicePixelRatio || 1;
+	waterHistoryChart.width = Math.round(width * pixelRatio);
+	waterHistoryChart.height = Math.round(height * pixelRatio);
+	context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+
+	const left = 38;
+	const right = width - 18;
+	const top = 30;
+	const bottom = height - 27;
+	const xFor = (date) => left + ((date - start) / (end - start)) * (right - left);
+	const yFor = (value) => bottom - (value / MAX_VALUE) * (bottom - top);
+	context.font = '14px "Meiryo", "Yu Gothic", sans-serif';
+	context.fillStyle = colors.getPropertyValue("--muted").trim();
+	context.fillText("mm", 4, 14);
+	context.textAlign = "right";
+	context.textBaseline = "middle";
+	context.strokeStyle = colors.getPropertyValue("--frame").trim();
+	for (const value of [0, 25, 50, 75, MAX_VALUE]) {
+		const y = yFor(value);
+		context.fillText(value, left - 7, y);
+		context.beginPath();
+		context.moveTo(left, y);
+		context.lineTo(right, y);
+		context.stroke();
+	}
+
+	const dateLabel = new Intl.DateTimeFormat("ja-JP", { month: "numeric", day: "numeric", timeZone: "UTC" });
+	context.textAlign = "center";
+	for (const date of [start, Math.round((start + end) / 2), end]) {
+		context.fillText(dateLabel.format(date), xFor(date), bottom + 15);
+	}
+
+	context.strokeStyle = accent;
+	context.lineWidth = 2;
+	context.lineJoin = "round";
+	if (points.length > 1) {
+		context.beginPath();
+		context.moveTo(xFor(points[0].date), yFor(points[0].value));
+		for (const point of points.slice(1)) {
+			context.lineTo(xFor(point.date), yFor(point.value));
+		}
+		context.stroke();
+	}
+
+	context.fillStyle = accent;
+	for (const point of points) {
+		context.beginPath();
+		context.arc(xFor(point.date), yFor(point.value), 2.5, 0, Math.PI * 2);
+		context.fill();
+	}
+}
+
+function loadHistoryDetail(dateKey) {
+	calendarGrid.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
+	calendarGrid.querySelector(`[data-date="${dateKey}"]`)?.setAttribute("aria-pressed", "true");
+	selectedDateKey = dateKey;
+	const entry = readHistory()[dateKey];
 	historyDetail.hidden = false;
 	historyDate.textContent = formatDateLabel(new Date(`${dateKey}T00:00:00`));
-	historyValue.textContent = `設定 ${entry.setting}mm · 現在 ${entry.current}mm · 最低 ${entry.minimum}mm`;
 	historyImages.replaceChildren();
+	if (!entry) {
+		historyValue.textContent = "この日の水位の記録はありません。";
+		return;
+	}
+
+	historyValue.textContent = `今の水位 ${entry.current} mm ／ 目標 ${entry.setting} mm ／ 最低 ${entry.minimum} mm`;
 
 	entry.images?.forEach((image) => {
 		const img = document.createElement("img");
@@ -297,10 +510,6 @@ function loadHistoryDetail(dateKey) {
 		img.alt = image.fileName;
 		historyImages.appendChild(img);
 	});
-
-	if (!entry.images?.length) {
-		historyValue.textContent += " · 画像なし";
-	}
 }
 
 function renderCalendar() {
@@ -310,7 +519,10 @@ function renderCalendar() {
 	const lastDay = new Date(year, month + 1, 0);
 	const startOffset = firstDay.getDay();
 	const history = readHistory();
+	const todayKey = formatDateKey(new Date());
 	calendarMonth.textContent = `${year}年${month + 1}月`;
+	historyDetail.hidden = true;
+	selectedDateKey = undefined;
 	calendarGrid.replaceChildren();
 
 	for (let index = 0; index < startOffset; index += 1) {
@@ -325,17 +537,29 @@ function renderCalendar() {
 		button.type = "button";
 		button.className = "calendar-day";
 		button.dataset.date = dateKey;
-		if (history[dateKey]) {
+		button.setAttribute("aria-pressed", "false");
+		const entry = history[dateKey];
+		if (entry) {
 			button.classList.add("has-record");
 		}
-		if (formatDateKey(new Date()) === dateKey) {
+		if (dateKey === todayKey) {
 			button.classList.add("is-today");
+			button.setAttribute("aria-current", "date");
 		}
-		if (date.getMonth() !== month) {
-			button.classList.add("is-other-month");
+		const label = entry ? `水位 ${entry.current} mm` : "記録なし";
+		button.setAttribute("aria-label", `${formatDateLabel(date)}、${label}`);
+		const dayNumber = document.createElement("span");
+		dayNumber.textContent = day;
+		button.append(dayNumber);
+		if (entry) {
+			const level = document.createElement("small");
+			level.textContent = `${entry.current} mm`;
+			button.append(level);
 		}
-		button.innerHTML = `<span>${day}</span><small>${history[dateKey] ? `${history[dateKey].current}mm` : ""}</small>`;
-		button.addEventListener("click", () => loadHistoryDetail(dateKey));
+		button.addEventListener("click", () => {
+			loadHistoryDetail(dateKey);
+			historyDate.focus();
+		});
 		calendarGrid.appendChild(button);
 	}
 }
@@ -350,40 +574,34 @@ function fileToDataUrl(file) {
 }
 
 async function saveCurrentHistory() {
-	const dateKey = formatDateKey(new Date());
-	const history = readHistory();
-	const imageRecords = await Promise.all(
-		selectedImages.map(async ({ file }) => ({
-			fileName: file.name,
-			dataUrl: await fileToDataUrl(file),
-		})),
-	);
-
-	history[dateKey] = {
-		setting: values.setting,
-		current: values.current,
-		minimum: values.minimum,
-		images: imageRecords,
-		savedAt: new Date().toISOString(),
-	};
-	writeHistory(history);
-	loadHistoryDetail(dateKey);
-	renderCalendar();
-	saveHistoryButton.textContent = "記録しました";
-	window.setTimeout(() => {
-		saveHistoryButton.textContent = "水位を記録";
-	}, 1500);
-}
-
-function showPlaceholderIfEmpty() {
-	if (chatLog.querySelector(".chat-message")) {
+	if (saveHistoryButton.getAttribute("aria-disabled") === "true") {
 		return;
 	}
-
-	const placeholder = document.createElement("p");
-	placeholder.className = "chat-placeholder";
-	placeholder.textContent = "質問を入力して送信してください。";
-	chatLog.appendChild(placeholder);
+	const now = new Date();
+	const dateKey = formatDateKey(now);
+	const waterValues = { ...values };
+	saveHistoryButton.setAttribute("aria-disabled", "true");
+	historyStatus.textContent = "記録しています。";
+	try {
+		const images = await Promise.all(
+			selectedImages.map(async ({ file }) => ({
+				fileName: file.name,
+				dataUrl: await fileToDataUrl(file),
+			})),
+		);
+		const history = readHistory();
+		history[dateKey] = { ...waterValues, images, savedAt: now.toISOString() };
+		writeHistory(history);
+		calendarDate = now;
+		renderCalendar();
+		loadHistoryDetail(dateKey);
+		updateWaterHistory(history);
+		historyStatus.textContent = `今日の水位（${waterValues.current} mm）を記録しました。`;
+	} catch {
+		historyStatus.textContent = "記録できませんでした。もう一度お試しください。";
+	} finally {
+		saveHistoryButton.removeAttribute("aria-disabled");
+	}
 }
 
 function addImagePreview(file) {
@@ -391,7 +609,7 @@ function addImagePreview(file) {
 		return;
 	}
 
-	chatLog.querySelector(".chat-placeholder")?.remove();
+	chatStatus.textContent = "";
 	const imageUrl = URL.createObjectURL(file);
 	imageUrls.add(imageUrl);
 
@@ -410,7 +628,7 @@ function addImagePreview(file) {
 	const removeButton = document.createElement("button");
 	removeButton.className = "remove-attachment";
 	removeButton.type = "button";
-	removeButton.textContent = "×";
+	removeButton.textContent = "外す";
 	removeButton.setAttribute("aria-label", `${file.name}を添付から削除`);
 
 	const image = { file, imageUrl, preview };
@@ -423,7 +641,7 @@ function addImagePreview(file) {
 		URL.revokeObjectURL(imageUrl);
 		imageUrls.delete(imageUrl);
 		preview.remove();
-		showPlaceholderIfEmpty();
+		uploadButton.focus();
 	});
 
 	preview.append(thumbnail, name, removeButton);
@@ -433,8 +651,14 @@ function addImagePreview(file) {
 
 uploadButton.addEventListener("click", () => imageInput.click());
 saveHistoryButton.addEventListener("click", saveCurrentHistory);
+waterHistoryPeriod.addEventListener("change", () => updateWaterHistory());
+new ResizeObserver(drawWaterHistory).observe(waterHistoryChart);
 historyCloseButton.addEventListener("click", () => {
 	historyDetail.hidden = true;
+	const selectedDay = calendarGrid.querySelector(`[data-date="${selectedDateKey}"]`);
+	selectedDay?.setAttribute("aria-pressed", "false");
+	selectedDay?.focus();
+	selectedDateKey = undefined;
 });
 previousMonthButton.addEventListener("click", () => {
 	calendarDate = new Date(calendarDate.getFullYear(), calendarDate.getMonth() - 1, 1);
@@ -443,6 +667,12 @@ previousMonthButton.addEventListener("click", () => {
 nextMonthButton.addEventListener("click", () => {
 	calendarDate = new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1, 1);
 	renderCalendar();
+});
+goToTodayButton.addEventListener("click", () => {
+	calendarDate = new Date();
+	renderCalendar();
+	loadHistoryDetail(formatDateKey(calendarDate));
+	calendarGrid.querySelector('[aria-current="date"]')?.focus();
 });
 
 imageInput.addEventListener("change", () => {
@@ -457,10 +687,12 @@ window.addEventListener("pagehide", () => {
 function sendMessage() {
 	const question = questionInput.value.trim();
 	if (!question && selectedImages.length === 0) {
+		chatStatus.textContent = "相談したいことを書くか、写真を追加してください。";
+		questionInput.focus();
 		return;
 	}
 
-	chatLog.querySelector(".chat-placeholder")?.remove();
+	chatStatus.textContent = "";
 	const message = document.createElement("div");
 	message.className = "chat-message user-message sent-message";
 
@@ -506,23 +738,3 @@ questionInput.addEventListener("keydown", (event) => {
 
 calendarDate = new Date();
 renderCalendar();
-loadHistoryDetail(formatDateKey(new Date()));
-
-const weatherCard = document.querySelector(".weather-card");
-const rulerWrap = document.querySelector(".ruler-wrap");
-
-function positionRulerBelowWeather() {
-	if (!weatherCard || !rulerWrap) {
-		return;
-	}
-
-	const nextTop = weatherCard.offsetTop + weatherCard.offsetHeight + 18;
-	rulerWrap.style.top = `${Math.max(280, nextTop)}px`;
-}
-
-if (typeof ResizeObserver !== "undefined") {
-	const weatherResizeObserver = new ResizeObserver(positionRulerBelowWeather);
-	weatherResizeObserver.observe(weatherCard);
-}
-window.addEventListener("resize", positionRulerBelowWeather);
-positionRulerBelowWeather();
