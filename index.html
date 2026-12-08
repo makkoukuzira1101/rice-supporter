@@ -6,7 +6,7 @@
     <title>Rice Supporter</title>
     <link rel="stylesheet" href="style.css" />
   </head>
-  <body>
+  <body data-consultation-endpoint="">
     <div class="page">
       <main class="workspace">
         <div class="tab-list" role="tablist" aria-label="表示する内容">
@@ -19,6 +19,9 @@
           <button type="button" class="tab-button" role="tab" id="meter-tab" aria-controls="meter-panel" aria-selected="false" tabindex="-1" hidden>
             天気・水位
           </button>
+          <button type="button" class="tab-button" role="tab" id="settings-tab" aria-controls="settings-panel" aria-selected="false" tabindex="-1">
+            設定
+          </button>
         </div>
 
         <div class="tab-panel camera-panel" role="tabpanel" id="camera-panel" aria-labelledby="camera-tab">
@@ -27,7 +30,14 @@
               <h2>ライブカメラ</h2>
               <div class="date-display" id="today-date" aria-live="polite"></div>
             </header>
-            <p class="camera-status">カメラ映像は現在表示されていません。</p>
+            <div class="camera-view">
+              <p class="camera-status" id="camera-status" role="status">カメラ映像は現在表示されていません。</p>
+              <video id="live-camera" aria-label="選択したカメラのライブ映像" autoplay muted playsinline hidden></video>
+            </div>
+            <div class="camera-actions">
+              <button type="button" class="action-button" id="open-camera-settings">カメラを設定</button>
+              <button type="button" class="action-button" id="stop-camera" hidden>映像を停止</button>
+            </div>
           </section>
 
           <section class="content-card chat-card">
@@ -38,6 +48,7 @@
                 class="question-input"
                 id="question"
                 type="text"
+                maxlength="4000"
                 placeholder="例：水位はこのままでよいですか？"
               />
               <button type="button" class="action-button upload-button" aria-controls="image-upload">
@@ -107,6 +118,49 @@
           </section>
         </div>
         <div class="tab-panel" role="tabpanel" id="meter-panel" aria-labelledby="meter-tab" hidden></div>
+
+        <div class="tab-panel settings-panel" role="tabpanel" id="settings-panel" aria-labelledby="settings-tab" hidden>
+          <section class="content-card">
+            <fieldset class="settings-fields">
+              <legend>画面の明るさ</legend>
+              <div class="theme-options">
+                <label class="theme-option">
+                  <input type="radio" name="color-theme" value="light" checked />
+                  ライト
+                </label>
+                <label class="theme-option">
+                  <input type="radio" name="color-theme" value="dark" />
+                  ダーク
+                </label>
+              </div>
+            </fieldset>
+            <p class="action-status" id="theme-status" role="status"></p>
+          </section>
+
+          <section class="content-card">
+            <h2 id="camera-settings-heading" tabindex="-1">ライブカメラの接続</h2>
+            <p class="settings-note">カメラを探し、ブラウザーがアクセスを求めたら許可してください。</p>
+            <fieldset class="settings-fields" aria-labelledby="camera-settings-heading">
+              <button type="button" class="action-button" id="find-cameras">接続済みのカメラを探す</button>
+              <label for="camera-device">使うカメラ</label>
+              <select id="camera-device" class="settings-input" disabled>
+                <option value="">カメラを探してください</option>
+              </select>
+              <button type="button" class="action-button primary" id="start-camera" disabled>このカメラの映像を表示</button>
+              <p class="action-status" id="camera-settings-status" role="status"></p>
+            </fieldset>
+          </section>
+
+          <section class="content-card">
+            <h2>AIのAPI設定</h2>
+            <p class="settings-note" id="ai-settings-note">相談を利用するには、管理者から受け取った利用コードを入力してください。相談を送ると、質問と追加した写真がOpenAIに送られます。</p>
+            <div class="settings-fields">
+              <label for="consultation-code">AI相談の利用コード</label>
+              <input id="consultation-code" class="settings-input" type="password" autocomplete="off"
+                maxlength="64" aria-describedby="ai-settings-note" />
+            </div>
+          </section>
+        </div>
 
         <aside class="meter-area" aria-label="天気と水位">
           <section class="weather-card" aria-live="polite">

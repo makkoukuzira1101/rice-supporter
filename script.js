@@ -5,6 +5,16 @@ const MINIMUM_VALUE = 46;
 
 const tabList = document.querySelector(".tab-list");
 const tabs = Array.from(tabList.querySelectorAll(".tab-button"));
+const cameraTab = document.querySelector("#camera-tab");
+const settingsTab = document.querySelector("#settings-tab");
+const liveCamera = document.querySelector("#live-camera");
+const cameraStatus = document.querySelector("#camera-status");
+const cameraSettingsStatus = document.querySelector("#camera-settings-status");
+const cameraDevice = document.querySelector("#camera-device");
+const findCameraButton = document.querySelector("#find-cameras");
+const startCameraButton = document.querySelector("#start-camera");
+const stopCameraButton = document.querySelector("#stop-camera");
+const openCameraSettings = document.querySelector("#open-camera-settings");
 const workspace = document.querySelector(".workspace");
 const meterTab = document.querySelector("#meter-tab");
 const meterPanel = document.querySelector("#meter-panel");
@@ -36,6 +46,9 @@ const waterHistoryPeriod = document.querySelector("#water-history-period");
 const waterHistoryYears = document.querySelector("#water-history-years");
 const waterHistoryStatus = document.querySelector("#water-history-status");
 const waterHistoryChart = document.querySelector("#water-history-chart");
+const themeOptions = document.querySelectorAll('input[name="color-theme"]');
+const themeStatus = document.querySelector("#theme-status");
+const consultationCode = document.querySelector("#consultation-code");
 const weatherLocation = document.querySelector("#weather-location");
 const weatherIcon = document.querySelector("#weather-icon");
 const weatherTemperature = document.querySelector("#weather-temperature");
@@ -49,6 +62,8 @@ const values = {
 	minimum: MINIMUM_VALUE,
 };
 const STORAGE_KEY = "rice-supporter-history";
+const THEME_STORAGE_KEY = "rice-supporter-theme";
+const CAMERA_STORAGE_KEY = "rice-supporter-camera";
 const WEATHER_CODES = {
 	0: { label: "晴れ", icon: "☀️" },
 	1: { label: "晴れ後曇り", icon: "🌤️" },
@@ -83,6 +98,39 @@ let calendarDate = new Date();
 let mainTab = tabs[0];
 let waterHistory;
 let selectedDateKey;
+let cameraSession = 0;
+let preferredCamera = "";
+
+try {
+	preferredCamera = localStorage.getItem(CAMERA_STORAGE_KEY) ?? "";
+} catch {
+	// The camera can still be selected for this session.
+}
+
+function restoreTheme() {
+	try {
+		if (localStorage.getItem(THEME_STORAGE_KEY) === "dark") {
+			document.documentElement.dataset.theme = "dark";
+			document.querySelector('input[name="color-theme"][value="dark"]').checked = true;
+		}
+	} catch {
+		// Keep the default light theme if storage is unavailable.
+	}
+}
+
+restoreTheme();
+
+themeOptions.forEach((option) => {
+	option.addEventListener("change", () => {
+		document.documentElement.dataset.theme = option.value;
+		themeStatus.textContent = "";
+		try {
+			localStorage.setItem(THEME_STORAGE_KEY, option.value);
+		} catch {
+			themeStatus.textContent = "この端末に画面の設定を保存できませんでした。";
+		}
+	});
+});
 
 function selectTab(activeTab) {
 	if (activeTab !== meterTab) {
@@ -102,6 +150,136 @@ function selectTab(activeTab) {
 		updateWaterHistory(history);
 	}
 }
+
+function stopCamera(message = "カメラ映像は現在表示されていません。") {
+	liveCamera.srcObject?.getTracks().forEach((track) => track.stop());
+	liveCamera.srcObject = null;
+	liveCamera.hidden = true;
+	stopCameraButton.hidden = true;
+	cameraStatus.textContent = message;
+	cameraStatus.hidden = false;
+}
+
+function setCameraControlsBusy(busy) {
+	const noCamera = !cameraDevice.value;
+	findCameraButton.disabled = busy;
+	cameraDevice.disabled = busy || !cameraDevice.options[0]?.value;
+	startCameraButton.disabled = busy || noCamera;
+}
+
+async function runCameraAction(action) {
+	const mediaDevices = navigator.mediaDevices;
+	if (!mediaDevices?.getUserMedia || !mediaDevices.enumerateDevices) {
+		cameraSettingsStatus.textContent = "カメラを使うには、対応ブラウザーでHTTPSまたはlocalhostから開いてください。";
+		return;
+	}
+	const session = cameraSession;
+	setCameraControlsBusy(true);
+	try {
+		await action(mediaDevices, session);
+	} catch (error) {
+		if (session !== cameraSession) {
+			return;
+		}
+		const cameraErrors = {
+			NotAllowedError: "カメラの使用が許可されていません。ブラウザーの設定で許可してから再度お試しください。",
+			NotFoundError: "カメラが見つかりません。接続を確認してからもう一度探してください。",
+			OverconstrainedError: "選んだカメラが見つかりません。もう一度カメラを探してください。",
+			NotReadableError: "カメラを開けません。他のアプリでカメラを使っている場合は閉じてからお試しください。",
+		};
+		cameraSettingsStatus.textContent = cameraErrors[error.name] ?? "カメラを開けませんでした。接続を確認してから再度お試しください。";
+	} finally {
+		if (session === cameraSession) {
+			setCameraControlsBusy(false);
+		}
+	}
+}
+
+function findCameras() {
+	return runCameraAction(async (mediaDevices, session) => {
+		cameraSettingsStatus.textContent = "カメラを探しています…";
+		let probe;
+		try {
+			let devices = await mediaDevices.enumerateDevices();
+			if (session !== cameraSession) {
+				return;
+			}
+			if (!liveCamera.srcObject && !devices.some((device) => device.kind === "videoinput" && device.label)) {
+				probe = await mediaDevices.getUserMedia({ video: true, audio: false });
+				if (session !== cameraSession) {
+					return;
+				}
+				devices = await mediaDevices.enumerateDevices();
+			}
+			if (session !== cameraSession) {
+				return;
+			}
+			const cameras = devices.filter((device) => device.kind === "videoinput" && device.deviceId);
+			const previousChoice = cameraDevice.value || preferredCamera;
+			cameraDevice.replaceChildren(...cameras.map((camera, index) =>
+				new Option(camera.label || `カメラ ${index + 1}`, camera.deviceId),
+			));
+			if (cameras.some((camera) => camera.deviceId === previousChoice)) {
+				cameraDevice.value = previousChoice;
+			}
+			if (cameras.length === 0) {
+				cameraDevice.add(new Option("カメラが見つかりません", ""));
+			}
+			cameraSettingsStatus.textContent = cameras.length
+				? `${cameras.length}台のカメラが見つかりました。`
+				: "カメラが見つかりません。接続を確認してください。";
+		} finally {
+			probe?.getTracks().forEach((track) => track.stop());
+		}
+	});
+}
+
+function startCamera() {
+	return runCameraAction(async (mediaDevices, session) => {
+		const deviceId = cameraDevice.value;
+		const cameraName = cameraDevice.selectedOptions[0].text;
+		cameraSettingsStatus.textContent = "カメラに接続しています…";
+		stopCamera();
+		const stream = await mediaDevices.getUserMedia({ video: { deviceId: { exact: deviceId } }, audio: false });
+		if (session !== cameraSession) {
+			stream.getTracks().forEach((track) => track.stop());
+			return;
+		}
+		liveCamera.srcObject = stream;
+		liveCamera.hidden = false;
+		cameraStatus.hidden = true;
+		stopCameraButton.hidden = false;
+		cameraSettingsStatus.textContent = `${cameraName}に接続しました。`;
+		stream.getVideoTracks()[0].addEventListener("ended", () => {
+			if (liveCamera.srcObject === stream) {
+				stopCamera("カメラの接続が切れました。設定からもう一度接続してください。");
+				cameraSettingsStatus.textContent = "カメラの接続が切れました。もう一度カメラを探してください。";
+			}
+		}, { once: true });
+		preferredCamera = deviceId;
+		try {
+			localStorage.setItem(CAMERA_STORAGE_KEY, deviceId);
+		} catch {
+			// Use the selected camera for this session if storage is unavailable.
+		}
+		if (settingsTab.getAttribute("aria-selected") === "true") {
+			selectTab(cameraTab);
+			cameraTab.focus();
+		}
+	});
+}
+
+findCameraButton.addEventListener("click", findCameras);
+startCameraButton.addEventListener("click", startCamera);
+openCameraSettings.addEventListener("click", () => {
+	selectTab(settingsTab);
+	document.querySelector("#camera-settings-heading").focus();
+});
+stopCameraButton.addEventListener("click", () => {
+	stopCamera("カメラ映像を停止しました。");
+	cameraSettingsStatus.textContent = "カメラ映像を停止しました。";
+	openCameraSettings.focus();
+});
 
 function updateMeterLayout({ matches }) {
 	const focusedElement = document.activeElement;
@@ -436,7 +614,7 @@ function drawWaterHistory() {
 	const { start, end, points } = waterHistory;
 	const context = waterHistoryChart.getContext("2d");
 	const colors = getComputedStyle(waterHistoryChart);
-	const accent = colors.getPropertyValue("--accent").trim();
+	const accent = colors.getPropertyValue("--accent-text").trim();
 	const pixelRatio = window.devicePixelRatio || 1;
 	waterHistoryChart.width = Math.round(width * pixelRatio);
 	waterHistoryChart.height = Math.round(height * pixelRatio);
@@ -681,10 +859,17 @@ imageInput.addEventListener("change", () => {
 });
 
 window.addEventListener("pagehide", () => {
+	cameraSession += 1;
+	stopCamera();
+	setCameraControlsBusy(false);
+	cameraSettingsStatus.textContent = "";
 	imageUrls.forEach((imageUrl) => URL.revokeObjectURL(imageUrl));
 });
 
-function sendMessage() {
+async function sendMessage() {
+	if (sendMessageButton.disabled) {
+		return;
+	}
 	const question = questionInput.value.trim();
 	if (!question && selectedImages.length === 0) {
 		chatStatus.textContent = "相談したいことを書くか、写真を追加してください。";
@@ -692,7 +877,64 @@ function sendMessage() {
 		return;
 	}
 
-	chatStatus.textContent = "";
+	if (selectedImages.length > 3 || selectedImages.reduce((size, { file }) => size + file.size, 0) > 3 * 1024 * 1024) {
+		chatStatus.textContent = "相談に送れる写真は3枚まで、合計3 MBまでです。";
+		return;
+	}
+	if (selectedImages.some(({ file }) => !["image/jpeg", "image/png", "image/webp"].includes(file.type))) {
+		chatStatus.textContent = "相談に送る写真はJPEG、PNG、WebPを選んでください。";
+		return;
+	}
+	const configuredEndpoint = document.body.dataset.consultationEndpoint;
+	const localServer = ["localhost", "127.0.0.1"].includes(location.hostname);
+	if (!configuredEndpoint && !localServer) {
+		chatStatus.textContent = "AI相談サーバーがまだ設定されていません。";
+		return;
+	}
+	const accessCode = consultationCode.value.trim();
+	if (!/^[0-9a-f]{64}$/i.test(accessCode)) {
+		chatStatus.textContent = "「設定」で、管理者から受け取ったAI相談の利用コードを入力してください。";
+		return;
+	}
+
+	chatStatus.textContent = "AIが回答を作っています…";
+	sendMessageButton.disabled = true;
+	uploadButton.disabled = true;
+	questionInput.readOnly = true;
+	const removeButtons = Array.from(chatLog.querySelectorAll(".remove-attachment"));
+	removeButtons.forEach((button) => { button.disabled = true; });
+	try {
+		const endpoint = new URL(configuredEndpoint || "./api/consultation", location.href);
+		if (endpoint.protocol !== "https:" && !(localServer && endpoint.origin === location.origin)) {
+			chatStatus.textContent = "AI相談サーバーにはHTTPSの接続先を設定してください。";
+			return;
+		}
+		const images = await Promise.all(selectedImages.map(({ file }) => fileToDataUrl(file)));
+		const response = await fetch(endpoint, {
+			method: "POST",
+			credentials: "omit",
+			redirect: "error",
+			headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessCode}` },
+			body: JSON.stringify({ question, images }),
+		});
+		const result = await response.json();
+		if (!response.ok || typeof result.answer !== "string") {
+			chatStatus.textContent = result.error || "AIの回答を受け取れませんでした。";
+			return;
+		}
+		appendConsultation(question, result.answer);
+		chatStatus.textContent = "";
+	} catch {
+		chatStatus.textContent = "AIに接続できませんでした。時間をおいて再度お試しください。";
+	} finally {
+		sendMessageButton.disabled = false;
+		uploadButton.disabled = false;
+		questionInput.readOnly = false;
+		removeButtons.forEach((button) => { button.disabled = false; });
+	}
+}
+
+function appendConsultation(question, answer) {
 	const message = document.createElement("div");
 	message.className = "chat-message user-message sent-message";
 
@@ -722,6 +964,15 @@ function sendMessage() {
 		message.classList.add("attachment-preview");
 	}
 	chatLog.appendChild(message);
+	const reply = document.createElement("div");
+	reply.className = "chat-message assistant-message";
+	const label = document.createElement("strong");
+	label.textContent = "AIの回答";
+	const text = document.createElement("p");
+	text.className = "attachment-caption";
+	text.textContent = answer;
+	reply.append(label, text);
+	chatLog.appendChild(reply);
 	chatLog.scrollTop = chatLog.scrollHeight;
 	questionInput.value = "";
 }

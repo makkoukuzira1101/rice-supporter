@@ -1,6 +1,7 @@
 @charset "UTF-8";
 
 :root {
+  color-scheme: light;
   --page-bg: #ffffff;
   --panel-bg: #ffffff;
   --frame: #bfd0e0;
@@ -13,8 +14,33 @@
   --muted: #40566b;
   --accent: #1d5b99;
   --accent-hover: #164675;
+  --accent-text: #164675;
   --focus: #1555a5;
+  --record-border: #5b8dab;
+  --record-bg: #e0eff9;
+  --record-hover: #cfe5f5;
   --card-radius: 18px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page-bg: #101923;
+  --panel-bg: #182534;
+  --frame: #4c6480;
+  --content-border: #304258;
+  --field-border: #829ab4;
+  --tint: #23384f;
+  --tab-hover: #304e6f;
+  --surface-tint: #1b2b3e;
+  --text: #eaf2fc;
+  --muted: #b4c6da;
+  --accent: #2b649f;
+  --accent-hover: #245485;
+  --accent-text: #a9d1fb;
+  --focus: #96caff;
+  --record-border: #6c9bc4;
+  --record-bg: #253f5a;
+  --record-hover: #345475;
 }
 
 * {
@@ -105,7 +131,7 @@ button {
   box-shadow: inset 0 -3px var(--button-edge), 0 2px 3px rgb(24 40 56 / 10%);
 }
 
-:where(.tab-button, .action-button, .history-nav, .history-close, .remove-attachment):active:not([aria-disabled="true"]) {
+:where(.tab-button, .action-button, .history-nav, .history-close, .remove-attachment):enabled:active:not([aria-disabled="true"]) {
   transform: translateY(1px);
   box-shadow: inset 0 2px 3px var(--button-edge);
 }
@@ -124,7 +150,7 @@ button {
   color: #ffffff;
 }
 
-button:not([aria-selected="true"]):hover {
+button:where(:enabled):not([aria-selected="true"]):hover {
   border-color: var(--accent);
   background-color: var(--tint);
 }
@@ -153,6 +179,7 @@ button[aria-disabled="true"] {
 }
 
 .camera-panel:not([hidden]),
+.settings-panel:not([hidden]),
 .meter-area,
 .chat-card {
   display: grid;
@@ -166,13 +193,31 @@ button[aria-disabled="true"] {
 
 .camera-card {
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto 1fr auto;
+  gap: 8px;
   min-height: 250px;
 }
 
-.camera-status {
-  align-self: center;
+.camera-view {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 96px;
   text-align: center;
+}
+
+.camera-view video:not([hidden]) {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  background: #101923;
+}
+
+.camera-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .camera-header,
@@ -197,10 +242,13 @@ button[aria-disabled="true"] {
   color: var(--muted);
 }
 
-.camera-status,
 .calendar-help,
 .water-help {
   margin: 8px 0 0;
+}
+
+.camera-status {
+  margin: 0;
 }
 
 .action-row {
@@ -219,7 +267,8 @@ button[aria-disabled="true"] {
 }
 
 .question-input,
-.marker-input {
+.marker-input,
+.settings-input {
   width: 100%;
   min-width: 0;
   min-height: 48px;
@@ -243,7 +292,7 @@ button[aria-disabled="true"] {
 
 .action-status {
   margin: 0;
-  color: var(--accent-hover);
+  color: var(--accent-text);
   font-weight: 700;
 }
 
@@ -269,6 +318,12 @@ button[aria-disabled="true"] {
 .user-message {
   align-self: flex-end;
   background: var(--tint);
+}
+
+.assistant-message {
+  align-self: flex-start;
+  border: 1px solid var(--content-border);
+  background: var(--surface-tint);
 }
 
 .attachment-preview,
@@ -372,8 +427,8 @@ button.history-today:hover {
 }
 
 .calendar-day.has-record {
-  border-color: #5b8dab;
-  background: #e0eff9;
+  border-color: var(--record-border);
+  background: var(--record-bg);
 }
 
 .calendar-day small {
@@ -383,8 +438,8 @@ button.history-today:hover {
 }
 
 .calendar-day.is-today {
-  box-shadow: inset 0 0 0 1px var(--accent);
-  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent-text);
+  border-color: var(--accent-text);
 }
 
 .calendar-day[aria-pressed="true"] {
@@ -394,7 +449,7 @@ button.history-today:hover {
 }
 
 button.calendar-day.has-record[aria-pressed="false"]:hover {
-  background: #cfe5f5;
+  background: var(--record-hover);
 }
 
 button.calendar-day[aria-pressed="true"]:hover {
@@ -461,7 +516,7 @@ button.calendar-day[aria-pressed="true"]:hover {
   padding: 3px 10px;
   border-radius: 999px;
   background: var(--tint);
-  color: var(--accent-hover);
+  color: var(--accent-text);
   font-weight: 700;
 }
 
@@ -612,6 +667,77 @@ button.calendar-day[aria-pressed="true"]:hover {
   margin-left: auto;
   font-size: 0.875rem;
   white-space: nowrap;
+}
+
+.settings-fields {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.settings-fields legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.settings-note {
+  margin: 6px 0 14px;
+  color: var(--muted);
+}
+
+.settings-fields :is(.settings-input, .action-button):disabled {
+  border-color: var(--content-border);
+  background: var(--surface-tint);
+  color: var(--muted);
+  box-shadow: none;
+  cursor: default;
+  opacity: 1;
+}
+
+.settings-input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.theme-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.theme-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px;
+  border: 1px solid var(--field-border);
+  border-radius: 12px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.theme-option:has(input:checked) {
+  border-color: var(--accent-text);
+  background: var(--tint);
+  font-weight: 700;
+}
+
+.theme-option input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+#theme-status:not(:empty) {
+  margin-top: 8px;
 }
 
 @media (width > 760px) {
